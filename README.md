@@ -1,12 +1,14 @@
-# Servielectro ERP — Módulo 1: Proyectos
+# Servielectro ERP
 
 ERP interno de Servielectro SAS. Next.js + Supabase + Vercel, PWA instalable (funciona en Windows y en tablet Android desde el navegador).
 
 ## Estado actual
 
-Login contra Supabase, pantalla de cotización mobile-first (`/cotizaciones/nueva`), y el modelo de datos completo en `supabase/migrations/`. Proyectos, ejecución, hitos de cobro y flujo de caja tienen su modelo de datos listo pero todavía no tienen pantalla.
+El ERP está en producción y lo usa la empresa. Quince módulos, ~65.000 líneas y 148
+migraciones. El contexto completo, las reglas de la casa y el estado por módulo están en
+**[MEMORIA_PROYECTO.md](MEMORIA_PROYECTO.md)** — empezar por ahí.
 
-Diseño del modelo de costos y pendientes: `docs/ERP-Servielectro-Modulo1-Proyectos.md`.
+Diseño del modelo de costos y decisiones abiertas: `docs/ERP-Servielectro-Modulo1-Proyectos.md`.
 
 ## 1. Crear el proyecto en Supabase
 
