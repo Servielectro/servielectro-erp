@@ -27,8 +27,17 @@ insert into empleados values (${uid(4)},${uid(1)});
 create table rrhh_aprobadores(perfil_id uuid,monto_maximo_abono numeric);
 insert into rrhh_aprobadores values (${uid(3)},10);
 create function fn_rrhh_ve_todo() returns boolean language sql as $$select auth.uid() <> ${uid(1)}$$;
-create function fn_tiene_permiso_seccion(text,text,text) returns boolean language sql as $$select current_setting('test.section')='on'$$;
-create function fn_es_aprobador_rrhh(text) returns boolean language sql as $$select auth.uid()=${uid(3)}$$;
+alter table rrhh_aprobadores add aprueba_permisos boolean default false, add aprueba_abonos boolean default true;
+create type nivel_permiso as enum ('consultar','trabajar','responsable');
+alter table perfiles add rol_id uuid;
+update perfiles set rol_id=id;
+create table permisos_rol(rol_id uuid, modulo_id text, nivel nivel_permiso);
+insert into permisos_rol select id,'rrhh','trabajar' from perfiles;
+create table permisos_rol_seccion(rol_id uuid,modulo_id text,seccion_id text,visible boolean,nivel nivel_permiso);
+insert into permisos_rol_seccion values (${uid(2)},'rrhh','abonos',true,'consultar');
+create function public.fn_permiso_seccion${fn("122", "fn_permiso_seccion")}$$;
+create function public.fn_tiene_permiso_seccion${fn("122", "fn_tiene_permiso_seccion")}$$;
+create function public.fn_es_aprobador_rrhh${fn("64", "fn_es_aprobador_rrhh")}$$;
 create table storage.buckets(id text,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
 create table storage.objects(bucket_id text,name text);
 alter table storage.objects enable row level security;
@@ -41,7 +50,7 @@ create trigger reglas before insert or update on abonos for each row execute fun
 grant usage on schema auth,storage to authenticated;
 grant select,insert,update on abonos,storage.objects to authenticated;
 grant select on rrhh_aprobadores to authenticated;
-set test.section='on';
+
 `);
 await sql(migration("154"));
 await sql("set role authenticated");
@@ -53,9 +62,16 @@ await sql(
   "insert into abonos(monto,justificacion,urgencia_calamidad,fecha_requerida) values(2,'test',true,(now() at time zone 'America/Bogota')::date)",
 );
 await actor(2);
-await sql("set test.section='off'");
+
 await assert.rejects(sql(pago), /row-level/);
-await sql("set test.section='on'");
+await sql(
+  "reset role; update permisos_rol_seccion set visible=false,nivel='trabajar'; set role authenticated",
+);
+await assert.rejects(sql(pago), /row-level/);
+await sql(
+  "reset role; update permisos_rol_seccion set visible=true; set role authenticated",
+);
+await assert.rejects(sql(pago.replace("2001-01-01", "2999-01-01")), /futura/);
 await sql(pago);
 await assert.rejects(sql(pago), /duplicate/);
 await assert.rejects(
@@ -77,6 +93,13 @@ await actor(2);
 await sql("update abonos_directos set conciliacion='test'");
 await assert.rejects(sql(validar), /aprobador/);
 await actor(3);
+await sql(
+  "reset role; update rrhh_aprobadores set monto_maximo_abono=0.5; set role authenticated",
+);
+await assert.rejects(sql(validar), /cupo/);
+await sql(
+  "reset role; update rrhh_aprobadores set monto_maximo_abono=10; set role authenticated",
+);
 await sql(validar);
 await assert.rejects(
   sql("update abonos_directos set soporte=null"),
@@ -102,5 +125,10 @@ await assert.rejects(
 );
 await actor(1);
 assert.equal((await db.query("select * from abonos_directos")).rows.length, 0);
+assert.equal((await db.query("select * from storage.objects")).rows.length, 0);
+await assert.rejects(
+  sql("insert into storage.objects values ('rrhh-directos','invalido/test')"),
+  /row-level/,
+);
 await db.close();
 console.log("OK");
