@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { tienePermiso } from "@/lib/permisos";
-import type { EstadoProyecto } from "@/lib/supabase/proyectos";
+import { getActasDeCierre, type EstadoProyecto } from "@/lib/supabase/proyectos";
 
 // Crear y editar proyectos a mano (migración 63): Proyectos/trabajar (o Comercial/trabajar).
 // La RLS lo exige igual; el código automático, la cotización y el cliente los cuida la base.
@@ -95,32 +95,32 @@ export async function editarProyecto(id: string, d: DatosProyecto): Promise<{ ok
   return { ok: true };
 }
 
-const FECHA = /^\d{4}-\d{2}-\d{2}$/;
-
-/** Cierre del proyecto: queda CERRADO con su fecha y deja de aparecerle al técnico. Se puede reabrir. */
-export async function cerrarProyecto(id: string, fecha: string): Promise<{ ok: true } | { ok: false; error: string }> {
+/**
+ * Cierre del proyecto: queda CERRADO y deja de aparecerle al técnico. Se puede reabrir.
+ * Exige un acta de entrega o de cierre firmada y sellada; la fecha de cierre es la de esa firma
+ * (Jhojan, 2026-12-23), la calcula el servidor y nadie la escribe.
+ */
+export async function cerrarProyecto(id: string): Promise<{ ok: true; fecha: string } | { ok: false; error: string }> {
   if (!(await puedeTrabajar())) return { ok: false, error: "Cerrar proyectos requiere permiso del módulo Proyectos." };
-  if (!FECHA.test(fecha)) return { ok: false, error: "Escribe la fecha de cierre." };
-  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date());
-  if (fecha > hoy) return { ok: false, error: "La fecha de cierre no puede ser futura." };
 
   const supabase = await createClient();
-  const { data: actual } = await supabase.from("proyectos").select("estado, fecha_inicio").eq("id", id).maybeSingle();
+  const { data: actual } = await supabase.from("proyectos").select("estado").eq("id", id).maybeSingle();
   if (!actual) return { ok: false, error: "No se encontró el proyecto, o no tienes permiso para verlo." };
   if (actual.estado === "CERRADO") return { ok: false, error: "El proyecto ya está cerrado." };
-  if (actual.fecha_inicio && fecha < actual.fecha_inicio) {
-    return { ok: false, error: `La fecha de cierre no puede ser anterior al inicio (${actual.fecha_inicio}).` };
-  }
+
+  const [acta] = await getActasDeCierre(supabase, id);
+  if (!acta) return { ok: false, error: "Falta el acta de entrega o de cierre firmada y sellada: la fecha de cierre sale de esa firma." };
+
   const { data, error } = await supabase
     .from("proyectos")
-    .update({ estado: "CERRADO", fecha_cierre: fecha })
+    .update({ estado: "CERRADO", fecha_cierre: acta.fechaFirma })
     .eq("id", id)
     .select("id");
   if (error) return { ok: false, error: traducir(error.message) };
   if (!data?.length) return { ok: false, error: "No tienes permiso para cerrar este proyecto." };
   revalidatePath("/proyectos");
   revalidatePath(`/proyectos/${id}`);
-  return { ok: true };
+  return { ok: true, fecha: acta.fechaFirma };
 }
 
 /** Deshace el cierre: vuelve a ejecución y borra la fecha de cierre. */

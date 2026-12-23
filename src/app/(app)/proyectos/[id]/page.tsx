@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { tienePermiso } from "@/lib/permisos";
 import { getClientesActivos, type ClienteResumen } from "@/lib/supabase/clientes";
-import { COLUMNAS_PROYECTO, ESTADO_PROYECTO, type Proyecto } from "@/lib/supabase/proyectos";
+import { COLUMNAS_PROYECTO, ESTADO_PROYECTO, getActasDeCierre, type Proyecto } from "@/lib/supabase/proyectos";
 import { FormProyecto } from "../FormProyecto";
 import { ESTADO_FORMATO } from "@/lib/sst/plantillas";
 import { hoyBogota } from "@/lib/cliente-portal";
@@ -108,6 +108,7 @@ export default async function ProyectoPage({
     ...(visitasAbiertas ? [`${visitasAbiertas} visita${visitasAbiertas === 1 ? "" : "s"} sin cerrar`] : []),
     ...(actasSinFirmar ? [`${actasSinFirmar} acta${actasSinFirmar === 1 ? "" : "s"} en borrador (sin firmar)`] : []),
   ];
+  const [actaDeCierre] = p.estado === "CERRADO" ? [] : await getActasDeCierre(supabase, id);
   const anio = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota", year: "numeric" }).format(new Date());
 
   return (
@@ -176,7 +177,7 @@ export default async function ProyectoPage({
         proyectoId={p.id}
         estado={p.estado}
         fechaCierre={p.fecha_cierre}
-        hoy={hoyBogota()}
+        actaDeCierre={actaDeCierre ?? null}
         puedeCerrar={puedeEditar}
         pendientes={pendientesCierre}
       />

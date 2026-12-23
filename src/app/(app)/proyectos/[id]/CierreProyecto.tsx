@@ -2,32 +2,35 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { cerrarProyecto, reabrirProyecto } from "../actions";
+import type { ActaDeCierre } from "@/lib/supabase/proyectos";
 
 /**
  * Cerrar el proyecto cuando la obra quedó hecha, facturada y con actas firmadas. Antes solo se
  * podía desde el desplegable «Estado» dentro de «Editar datos», y nadie lo encontraba.
- * Cerrar no borra nada y se puede reabrir: no pide contraseña.
+ * La fecha de cierre es la de la firma del acta de entrega o de cierre: sin esa acta firmada no se
+ * cierra. Cerrar no borra nada y se puede reabrir: no pide contraseña.
  */
 export function CierreProyecto({
   proyectoId,
   estado,
   fechaCierre,
-  hoy,
+  actaDeCierre,
   puedeCerrar,
   pendientes,
 }: {
   proyectoId: string;
   estado: string;
   fechaCierre: string | null;
-  hoy: string;
+  /** La más reciente firmada y sellada; null si todavía no hay. */
+  actaDeCierre: ActaDeCierre | null;
   puedeCerrar: boolean;
   /** Avisos (no bloquean): visitas sin cerrar, actas sin firmar. */
   pendientes: string[];
 }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
-  const [fecha, setFecha] = useState(hoy);
   const [error, setError] = useState<string | null>(null);
   const [pendiente, iniciar] = useTransition();
 
@@ -76,6 +79,21 @@ export function CierreProyecto({
     return <p className="mt-3 text-xs text-slate-500">Cerrar el proyecto requiere el módulo Proyectos en nivel “trabajar”.</p>;
   }
 
+  if (!actaDeCierre) {
+    return (
+      <div className="mt-3 rounded-lg border border-slate-300 bg-white p-3">
+        <p className="text-sm font-semibold text-slate-900">Cerrar proyecto</p>
+        <p className="mt-0.5 text-xs text-slate-600">
+          Para cerrarlo hace falta el <b>acta de entrega o de cierre firmada</b> por las dos partes: la fecha de cierre es
+          la de esa firma. Llénala en «Actas de la obra».
+        </p>
+        <Link href={`/actas/campo?proyecto=${proyectoId}`} className="mt-2 inline-flex min-h-11 items-center rounded-md bg-slate-900 px-3 text-xs font-semibold text-white">
+          + Llenar el acta de entrega
+        </Link>
+      </div>
+    );
+  }
+
   if (!abierto) {
     return (
       <button
@@ -104,15 +122,20 @@ export function CierreProyecto({
           </ul>
         </div>
       )}
-      <div>
-        <label className="text-xs text-slate-600">Fecha de cierre</label>
-        <input type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} className="mt-0.5 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
-      </div>
+      <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-800">
+        Fecha de cierre: <b>{actaDeCierre.fechaFirma}</b>
+        <span className="block text-xs text-slate-600">
+          Es la fecha en que se firmó el acta «{actaDeCierre.nombre}».{" "}
+          <Link href={`/proyectos/actas/${actaDeCierre.id}`} className="underline">
+            Ver el acta
+          </Link>
+        </span>
+      </p>
       <div className="flex gap-2">
         <button
           type="button"
-          disabled={pendiente || !fecha}
-          onClick={() => correr(() => cerrarProyecto(proyectoId, fecha))}
+          disabled={pendiente}
+          onClick={() => correr(() => cerrarProyecto(proyectoId))}
           className="min-h-11 flex-1 rounded-md bg-green-700 px-3 text-sm font-semibold text-white disabled:bg-slate-400"
         >
           {pendiente ? "Cerrando…" : "Cerrar proyecto"}
@@ -121,7 +144,6 @@ export function CierreProyecto({
           Cancelar
         </button>
       </div>
-      {!fecha && <p className="text-xs text-slate-500">Antes escribe la fecha de cierre.</p>}
       {error && <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-800">{error}</p>}
     </div>
   );
