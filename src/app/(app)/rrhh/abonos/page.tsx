@@ -5,6 +5,7 @@ import { FiltrosRrhh, MarcoRrhh } from "@/components/rrhh/FiltrosRrhh";
 import { COLUMNAS_ABONO, pesos, type Abono } from "@/lib/rrhh-registros";
 import { hoyColombia } from "@/lib/crm";
 import { COLUMNAS_CORRECCION, correccionesPorRegistro, type Correccion } from "@/lib/correcciones";
+import { Directos } from "./Directos";
 import { AbonosRrhh } from "./AbonosRrhh";
 
 const FILTROS = [
@@ -35,6 +36,12 @@ export default async function AbonosRrhhPage({ searchParams }: { searchParams: P
     );
   }
 
+  const { data: puede } = await supabase.rpc("fn_abonos_directos_rrhh");
+  const [fichas, directos] = puede ? await Promise.all([
+    supabase.from("empleados").select("id,primer_nombre,primer_apellido,codigo_interno").order("primer_apellido"),
+    supabase.from("abonos_directos").select("*").order("registrado_en", { ascending: false }).limit(100),
+  ]) : [];
+
   let q = supabase.from("abonos").select(COLUMNAS_ABONO).order("fecha_solicitud", { ascending: false }).limit(300);
   if (persona) q = q.eq("persona_id", persona);
   if (filtro === "abiertos") q = q.in("estado", ["solicitado", "aprobado"]);
@@ -55,6 +62,10 @@ export default async function AbonosRrhhPage({ searchParams }: { searchParams: P
       titulo="Abonos de nómina"
       ayuda={acceso.apruebaAbonos ? "Apruebas y registras la transferencia con su pantallazo." : "Los aprueba Jhojan. Se descuentan en la quincena del desembolso."}
     >
+      {puede && (fichas?.data && directos?.data ? (
+        <Directos fichas={fichas.data} pagos={directos.data} hoy={hoyColombia()} aprueba={acceso.apruebaAbonos} />
+      ) : <p role="alert">No se pudo cargar el registro directo.</p>)}
+      <h2 className="mb-2 font-semibold">Solicitudes del personal</h2>
       <FiltrosRrhh personas={acceso.personas} estados={FILTROS} />
       {error ? (
         <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">No se pudieron leer los abonos: {error.message}</p>
