@@ -11,6 +11,7 @@ import { estadoEnvio } from "@/lib/sst/envio-cliente";
 import { PortalProyecto, type DocumentoObra, type FormatoCerrado, type Publicacion } from "./PortalProyecto";
 import { PersonalObra, type Asignacion, type PersonaElegible } from "./PersonalObra";
 import { LoQueVeElCliente, type PublicadoVisible } from "./LoQueVeElCliente";
+import { CierreProyecto } from "./CierreProyecto";
 
 const ESTADO_VISITA: Record<string, string> = {
   programada: "Programada",
@@ -100,6 +101,13 @@ export default async function ProyectoPage({
     : { data: [] };
   const firmoContratante = new Set(((firmasContratanteRes.data ?? []) as { formato_id: string }[]).map((x) => x.formato_id));
   const visitas = visitasRes.error ? [] : (visitasRes.data ?? []);
+  // Avisos para cerrar el proyecto: no lo impiden, solo recuerdan lo que quedó abierto.
+  const visitasAbiertas = visitas.filter((v) => v.estado !== "cerrada" && v.estado !== "cancelada").length;
+  const actasSinFirmar = actas.filter((a) => a.estado === "borrador").length;
+  const pendientesCierre = [
+    ...(visitasAbiertas ? [`${visitasAbiertas} visita${visitasAbiertas === 1 ? "" : "s"} sin cerrar`] : []),
+    ...(actasSinFirmar ? [`${actasSinFirmar} acta${actasSinFirmar === 1 ? "" : "s"} en borrador (sin firmar)`] : []),
+  ];
   const anio = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota", year: "numeric" }).format(new Date());
 
   return (
@@ -130,7 +138,7 @@ export default async function ProyectoPage({
           </span>
           <span className="shrink-0 text-xs font-semibold text-slate-600 underline">
             <span className="group-open:hidden">{puedeEditar ? "Editar datos" : "Ver datos"}</span>
-            <span className="hidden group-open:inline">Cerrar</span>
+            <span className="hidden group-open:inline">Ocultar</span>
           </span>
         </summary>
         <div className="border-t border-slate-200 p-1">
@@ -163,6 +171,15 @@ export default async function ProyectoPage({
       )}
         </div>
       </details>
+
+      <CierreProyecto
+        proyectoId={p.id}
+        estado={p.estado}
+        fechaCierre={p.fecha_cierre}
+        hoy={hoyBogota()}
+        puedeCerrar={puedeEditar}
+        pendientes={pendientesCierre}
+      />
 
       <div className="mb-2 mt-6 flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-slate-900">Actas de la obra</h2>

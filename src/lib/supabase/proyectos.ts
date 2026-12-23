@@ -35,10 +35,12 @@ export interface Proyecto {
   descripcion: string | null;
   fecha_inicio: string | null;
   fecha_fin_estimada: string | null;
+  /** Lo pone «Cerrar proyecto»; vacío mientras no esté cerrado. */
+  fecha_cierre: string | null;
   cliente_id: string | null;
   cotizacion_aprobada_id: string | null;
   created_at: string;
 }
 
 export const COLUMNAS_PROYECTO =
-  "id, codigo, nombre, estado, descripcion, fecha_inicio, fecha_fin_estimada, cliente_id, cotizacion_aprobada_id, created_at";
+  "id, codigo, nombre, estado, descripcion, fecha_inicio, fecha_fin_estimada, fecha_cierre, cliente_id, cotizacion_aprobada_id, created_at";

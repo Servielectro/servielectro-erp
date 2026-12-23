@@ -80,6 +80,8 @@ export async function editarProyecto(id: string, d: DatosProyecto): Promise<{ ok
       codigo: d.codigo.trim(),
       cliente_id: d.clienteId,
       estado: d.estado,
+      // Cerrar va por cerrarProyecto (pone la fecha). Si desde aquí vuelve a ejecución o suspendido, la fecha se borra.
+      ...(d.estado === "CERRADO" ? {} : { fecha_cierre: null }),
       fecha_inicio: d.fechaInicio || null,
       fecha_fin_estimada: d.fechaFinEstimada || null,
       descripcion: d.descripcion.trim() || null,
@@ -88,6 +90,51 @@ export async function editarProyecto(id: string, d: DatosProyecto): Promise<{ ok
     .select("id");
   if (error) return { ok: false, error: traducir(error.message) };
   if (!data?.length) return { ok: false, error: "No se encontró el proyecto, o no tienes permiso para editarlo." };
+  revalidatePath("/proyectos");
+  revalidatePath(`/proyectos/${id}`);
+  return { ok: true };
+}
+
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Cierre del proyecto: queda CERRADO con su fecha y deja de aparecerle al técnico. Se puede reabrir. */
+export async function cerrarProyecto(id: string, fecha: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await puedeTrabajar())) return { ok: false, error: "Cerrar proyectos requiere permiso del módulo Proyectos." };
+  if (!FECHA.test(fecha)) return { ok: false, error: "Escribe la fecha de cierre." };
+  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date());
+  if (fecha > hoy) return { ok: false, error: "La fecha de cierre no puede ser futura." };
+
+  const supabase = await createClient();
+  const { data: actual } = await supabase.from("proyectos").select("estado, fecha_inicio").eq("id", id).maybeSingle();
+  if (!actual) return { ok: false, error: "No se encontró el proyecto, o no tienes permiso para verlo." };
+  if (actual.estado === "CERRADO") return { ok: false, error: "El proyecto ya está cerrado." };
+  if (actual.fecha_inicio && fecha < actual.fecha_inicio) {
+    return { ok: false, error: `La fecha de cierre no puede ser anterior al inicio (${actual.fecha_inicio}).` };
+  }
+  const { data, error } = await supabase
+    .from("proyectos")
+    .update({ estado: "CERRADO", fecha_cierre: fecha })
+    .eq("id", id)
+    .select("id");
+  if (error) return { ok: false, error: traducir(error.message) };
+  if (!data?.length) return { ok: false, error: "No tienes permiso para cerrar este proyecto." };
+  revalidatePath("/proyectos");
+  revalidatePath(`/proyectos/${id}`);
+  return { ok: true };
+}
+
+/** Deshace el cierre: vuelve a ejecución y borra la fecha de cierre. */
+export async function reabrirProyecto(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await puedeTrabajar())) return { ok: false, error: "Reabrir proyectos requiere permiso del módulo Proyectos." };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("proyectos")
+    .update({ estado: "EN_EJECUCION", fecha_cierre: null })
+    .eq("id", id)
+    .eq("estado", "CERRADO")
+    .select("id");
+  if (error) return { ok: false, error: traducir(error.message) };
+  if (!data?.length) return { ok: false, error: "El proyecto no está cerrado, o no tienes permiso para reabrirlo." };
   revalidatePath("/proyectos");
   revalidatePath(`/proyectos/${id}`);
   return { ok: true };

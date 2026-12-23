@@ -103,7 +103,8 @@ export function FormProyecto({
         <div>
           <label className="text-xs text-slate-600">Estado</label>
           <select value={d.estado} onChange={(e) => cambiar("estado", e.target.value as EstadoProyecto)} className={CAMPO}>
-            {(Object.keys(ESTADO_PROYECTO) as EstadoProyecto[]).map((e) => (
+            {/* Cerrado no se elige aquí: va por «Cerrar proyecto», que pone la fecha. Si ya está cerrado se muestra. */}
+            {(Object.keys(ESTADO_PROYECTO) as EstadoProyecto[]).filter((e) => e !== "CERRADO" || inicial.estado === "CERRADO").map((e) => (
               <option key={e} value={e}>
                 {ESTADO_PROYECTO[e]}
               </option>
